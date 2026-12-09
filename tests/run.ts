@@ -2,7 +2,7 @@
 import { GameError } from "../lib/cards";
 import { blackjack, handValue } from "../lib/games/blackjack";
 import { beats, classify, pusoy } from "../lib/games/pusoy";
-import { isMeld, tongits, TState } from "../lib/games/tongits";
+import { hasHiddenMeld, isMeld, tongits, TState } from "../lib/games/tongits";
 import { Room } from "../lib/games/types";
 
 let failures = 0;
@@ -43,6 +43,34 @@ check(!isMeld(["QS", "KS", "AS"]), "Q-K-A is not a run");
 check(isMeld(["7C", "7D", "7S"]), "set of 7s");
 check(!isMeld(["7C", "7D"]), "pair is not a meld");
 check(!isMeld(["3H", "4H", "5S"]), "mixed suit run");
+check(hasHiddenMeld(["7C", "7D", "7S", "7H", "2C"]), "hidden: four of a kind");
+check(hasHiddenMeld(["3H", "4H", "5H", "6H", "7H", "KC"]), "hidden: 5-card straight flush");
+check(!hasHiddenMeld(["3H", "4H", "5H", "6H", "KC"]), "4-card run is not hidden meld");
+check(!hasHiddenMeld(["7C", "7D", "7S", "2C"]), "3 of a kind is not hidden meld");
+// Fight-back eligibility: a player with no dropped meld and no hidden meld must fold
+{
+  const r = makeRoom("tongits", 3);
+  r.state = tongits.newRound(r);
+  const s = r.state as TState;
+  s.firstTurn = false;
+  s.phase = "draw";
+  s.turn = 0;
+  const [a, b, c] = s.seats;
+  s.melds.push({ id: 99, owner: a, cards: ["2S", "3S", "4S"] });
+  s.hands[b] = ["9C", "9D", "9S", "9H", "KC"]; // hidden four of a kind -> may fight back
+  s.hands[c] = ["2C", "5D", "8H", "JC", "KD"]; // nothing -> must fold
+  tongits.act(r, a, { type: "callDraw" });
+  check(s.challenge?.responses[b] === null, "hidden meld can fight back");
+  check(s.challenge?.responses[c] === "fold", "no meld must fold");
+  // caller without a dropped meld can't fight
+  const r2 = makeRoom("tongits", 2);
+  r2.state = tongits.newRound(r2);
+  r2.state.firstTurn = false;
+  r2.state.phase = "draw";
+  let threw = false;
+  try { tongits.act(r2, r2.state.seats[r2.state.turn], { type: "callDraw" }); } catch (e) { threw = e instanceof GameError; }
+  check(threw, "can't fight without a dropped meld");
+}
 
 check(classify(["3C", "4D", "5H", "6S", "7C"])?.kind === "straight", "straight");
 check(classify(["JC", "QD", "KH", "AS", "2C"])?.kind === "straight", "J-Q-K-A-2 straight");

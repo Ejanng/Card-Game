@@ -743,7 +743,7 @@ h3 {
 }
 
 /* Mobile */
-@media (max-width: 820px) {
+@media (max-width: 820px), (max-height: 500px) {
   :root {
     --card-w: 46px;
     --card-h: 66px;
@@ -765,6 +765,16 @@ h3 {
   }
   .sidebar.open {
     display: flex;
+    position: fixed;
+    top: 48px;
+    right: 0;
+    bottom: 0;
+    width: min(320px, 90%);
+    overflow-y: auto;
+    z-index: 40;
+    background: var(--bg);
+    padding: 10px;
+    border-left: 1px solid var(--line);
   }
   .side-toggle {
     display: inline-block;
@@ -788,5 +798,274 @@ h3 {
   }
   .room-title strong {
     display: none;
+  }
+}
+
+/* ---------- Forced landscape (Tong-its) ---------- */
+/* On a phone held upright, rotate the whole page so it always plays sideways. */
+@media (orientation: portrait) and (max-width: 820px) {
+  .force-landscape {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    height: 100dvw;
+    min-height: 0;
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+    overflow: auto;
+  }
+}
+
+/* ---------- Tong-its table ---------- */
+.tg {
+  display: grid;
+  grid-template-columns: 1fr minmax(170px, 1fr) 1fr;
+  grid-template-areas:
+    "left center right"
+    "me me me";
+  gap: 10px;
+  background: radial-gradient(ellipse at center, var(--felt), var(--felt-dark));
+  border: 6px solid #3b2516;
+  border-radius: 22px;
+  padding: 10px;
+  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.5);
+}
+.tg-opp {
+  background: rgba(0, 0, 0, 0.22);
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+.tg-opp.left {
+  grid-area: left;
+}
+.tg-opp.right {
+  grid-area: right;
+}
+.tg-opp.empty-seat {
+  background: none;
+}
+.tg-opp.active {
+  border-color: var(--gold);
+  box-shadow: 0 0 12px rgba(245, 200, 76, 0.4);
+}
+.tg-center {
+  grid-area: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-width: 0;
+}
+.tg-center .piles {
+  margin-bottom: 4px;
+}
+.tg-center .hint {
+  margin: 4px 0;
+  font-size: 0.85em;
+}
+.tg-last {
+  margin: 0;
+  font-size: 0.75em;
+}
+.tg-melds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.tg-melds.empty {
+  color: var(--muted);
+  font-size: 0.75em;
+  font-style: italic;
+}
+.tg-melds .meld {
+  padding: 2px;
+}
+.tg-me {
+  grid-area: me;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 8px 10px;
+}
+.tg-me.my-turn {
+  border-color: var(--gold);
+}
+.tg-me-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tg-me-head .tg-melds {
+  margin-top: 0;
+  margin-left: 8px;
+}
+.tg-me-body {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.tg-hand {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: flex-end;
+  padding-top: 14px;
+  min-width: 0;
+}
+.tg-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(60, 207, 122, 0.15);
+  border: 2px solid var(--green);
+  border-radius: 9px;
+  padding: 2px 3px 3px;
+  margin-right: 4px;
+}
+.tg-group .row {
+  gap: 2px;
+}
+.nowrap {
+  flex-wrap: nowrap !important;
+}
+.tg-group-label {
+  background: var(--green);
+  color: #062;
+  border: none;
+  border-radius: 99px;
+  font-size: 0.65em;
+  font-weight: 800;
+  padding: 0 8px;
+  margin: -12px 0 2px;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+}
+.tg-ungroup {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: #33493f;
+  color: #fff;
+  font-size: 0.65em;
+  cursor: pointer;
+}
+.tg-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 120px;
+}
+.tg-actions .btn {
+  padding: 8px 12px;
+}
+.tg-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tag.good {
+  background: var(--green);
+  color: #062;
+}
+.tg-banner {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #7a3b12;
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+  padding: 8px 14px;
+  z-index: 20;
+  max-width: 90%;
+  text-align: center;
+}
+.tg-result-reopen {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+}
+
+/* Compact landscape phones */
+@media (max-height: 500px), (orientation: portrait) and (max-width: 820px) {
+  .force-landscape .topbar {
+    padding: 4px 10px;
+  }
+  .force-landscape .room-body {
+    padding: 4px;
+    flex-direction: row;
+  }
+  .force-landscape .card {
+    --card-w: 40px;
+    --card-h: 57px;
+  }
+  .force-landscape .card .corner {
+    font-size: 12px;
+  }
+  .force-landscape .card .pip {
+    font-size: 19px;
+  }
+  .force-landscape .card.small {
+    --card-w: 26px;
+    --card-h: 37px;
+  }
+  .force-landscape .card.small .corner {
+    font-size: 10px;
+    top: 2px;
+    left: 3px;
+  }
+  .force-landscape .card.small .pip {
+    font-size: 12px;
+    padding-top: 8px;
+  }
+  .force-landscape .card.selected {
+    transform: translateY(-10px);
+  }
+  .tg {
+    gap: 6px;
+    padding: 6px;
+    border-width: 4px;
+    grid-template-columns: 1fr minmax(150px, 0.8fr) 1fr;
+  }
+  .tg .opp-name {
+    margin-bottom: 2px;
+    font-size: 0.85em;
+  }
+  .tg-me {
+    padding: 4px 8px;
+  }
+  .tg-hand {
+    gap: 3px;
+  }
+  .tg-actions {
+    min-width: 96px;
+    gap: 4px;
+  }
+  .tg-actions .btn {
+    padding: 6px 8px;
+    font-size: 0.85em;
+  }
+  .tg-center .pile span {
+    font-size: 0.8em;
+  }
+  .tg-center .hint {
+    font-size: 0.75em;
   }
 }

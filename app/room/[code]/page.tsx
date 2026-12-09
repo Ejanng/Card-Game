@@ -113,8 +113,9 @@ function Room({ code, token, onReset }: { code: string; token: string; onReset: 
   const props = { view, act, busy };
   const inLobby = view.state === null;
 
+  const landscape = view.game === "tongits";
   return (
-    <div className="room">
+    <div className={`room ${landscape ? "force-landscape" : ""}`}>
       <header className="topbar">
         <Link href="/" className="logo">🃏</Link>
         <div className="room-title">
@@ -122,6 +123,7 @@ function Room({ code, token, onReset }: { code: string; token: string; onReset: 
           <span className="code-pill" title="Room code">{view.code}</span>
         </div>
         <div className="top-actions">
+          {landscape && <FullscreenButton />}
           <button className="btn small" onClick={() => setShowRules(true)}>Rules</button>
           <button className="btn small side-toggle" onClick={() => setShowSide((s) => !s)}>
             Players & chat {view.chat.length > 0 && "💬"}
@@ -156,6 +158,29 @@ function Room({ code, token, onReset }: { code: string; token: string; onReset: 
       {error && <div className="toast" onClick={() => setError(null)}>{error}</div>}
       {showRules && <Rules game={view.game} onClose={() => setShowRules(false)} />}
     </div>
+  );
+}
+
+/** Fullscreen + landscape lock where the browser allows it (Android). Elsewhere the CSS rotates the page. */
+function FullscreenButton() {
+  return (
+    <button
+      className="btn small"
+      title="Fullscreen"
+      onClick={async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else {
+            await document.documentElement.requestFullscreen();
+            await (screen.orientation as any)?.lock?.("landscape");
+          }
+        } catch {
+          /* not supported (e.g. iPhone) — the page still rotates itself */
+        }
+      }}
+    >
+      ⛶
+    </button>
   );
 }
 

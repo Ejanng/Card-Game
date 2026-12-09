@@ -24,7 +24,8 @@ import { GameDef, Room, addChips, nameOf } from "./types";
  - Tongits: empty your hand -> you win immediately.
  - Draw ("Laban"): at the start of your turn, before drawing, if you have an exposed
    meld and nobody laid off onto your melds since your last turn, you can call a draw.
-   Other players with an exposed meld may fight or fold; players without one must fold.
+   Other players may fight back only if they dropped a meld or hold a hidden meld
+   (4 of a kind, or a straight flush of 5+); everyone else must fold.
    Lowest hand points wins. The caller loses ties.
  - Stock runs out: after the last stock card is drawn and the player discards,
    lowest hand points wins. Players with no exposed meld ("burned") cannot win this way.
@@ -92,6 +93,26 @@ export function isRun(cards: Card[]): boolean {
 
 export function isMeld(cards: Card[]): boolean {
   return isSet(cards) || isRun(cards);
+}
+
+/** A concealed meld strong enough to fight back with: 4 of a kind, or a 5+ card straight flush. */
+export function hasHiddenMeld(hand: Card[]): boolean {
+  const byRank: Record<string, number> = {};
+  for (const c of hand) byRank[rankOf(c)] = (byRank[rankOf(c)] ?? 0) + 1;
+  if (Object.values(byRank).some((n) => n >= 4)) return true;
+  for (const suit of "CSHD") {
+    const nums = new Set(hand.filter((c) => suitOf(c) === suit).map(rankNum));
+    let run = 0;
+    for (let n = 1; n <= 13; n++) {
+      run = nums.has(n) ? run + 1 : 0;
+      if (run >= 5) return true;
+    }
+  }
+  return false;
+}
+
+export function canFightBack(s: TState, id: string): boolean {
+  return hasMeld(s, id) || hasHiddenMeld(s.hands[id]);
 }
 
 export function sortMeld(cards: Card[]): Card[] {
@@ -231,7 +252,7 @@ export const tongits: GameDef = {
       assert(s.challenge.responses[pid] === null, "You already answered.");
       assert(a.choice === "fight" || a.choice === "fold", "Choose fight or fold.");
       s.challenge.responses[pid] = a.choice;
-      s.log.push(`${nameOf(room, pid)} ${a.choice === "fight" ? "fights (laban)!" : "folds."}`);
+      s.log.push(`${nameOf(room, pid)} ${a.choice === "fight" ? "fights back!" : "folds."}`);
       resolveChallenge(room, s);
       return;
     }
@@ -270,15 +291,15 @@ export const tongits: GameDef = {
       case "callDraw": {
         assert(s.phase === "draw", "You can only call a draw before drawing.");
         assert(!s.firstTurn, "You can't call a draw on the first turn.");
-        assert(hasMeld(s, pid), "You need an exposed meld to call a draw.");
-        assert(!s.sapawBlocked[pid], "Someone laid off on your meld. You can't call a draw this turn.");
+        assert(hasMeld(s, pid), "You need to drop a meld before you can fight.");
+        assert(!s.sapawBlocked[pid], "Someone did sapaw on your meld. You can't fight this turn.");
         const responses: Record<string, "fight" | "fold" | null> = {};
-        for (const id of s.seats) if (id !== pid) responses[id] = hasMeld(s, id) ? null : "fold";
+        for (const id of s.seats) if (id !== pid) responses[id] = canFightBack(s, id) ? null : "fold";
         s.challenge = { caller: pid, responses };
         s.phase = "challenge";
-        s.log.push(`${name} called a DRAW!`);
+        s.log.push(`${name} called a FIGHT (draw)!`);
         for (const id of Object.keys(responses))
-          if (responses[id] === "fold") s.log.push(`${nameOf(room, id)} has no meld and must fold.`);
+          if (responses[id] === "fold") s.log.push(`${nameOf(room, id)} has no dropped or hidden meld and must fold.`);
         resolveChallenge(room, s);
         return;
       }
@@ -335,6 +356,7 @@ export const tongits: GameDef = {
       })),
       hand: me ? s.hands[me] : null,
       handPoints: me ? handPoints(s.hands[me]) : null,
+      hiddenMeld: me ? hasHiddenMeld(s.hands[me]) : false,
       stockCount: s.stock.length,
       discard: s.discard.slice(-6),
       discardCount: s.discard.length,
