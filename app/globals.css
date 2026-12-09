@@ -539,10 +539,7 @@ h3 {
   padding: 4px;
   gap: 2px;
 }
-.meld.targetable {
-  border-color: var(--green);
-  cursor: pointer;
-}
+
 .meld:disabled {
   cursor: default;
 }
@@ -1068,4 +1065,33 @@ h3 {
   .tg-center .hint {
     font-size: 0.75em;
   }
+}
+
+/* Valid (green) / invalid (red) places to put cards */
+.meld.ok {
+  border-color: var(--green);
+  background: rgba(60, 207, 122, 0.22);
+  box-shadow: 0 0 10px rgba(60, 207, 122, 0.6);
+  cursor: pointer;
+  animation: pulse-ok 1.2s ease-in-out infinite;
+}
+.meld.bad {
+  border-color: var(--red);
+  background: rgba(211, 58, 58, 0.2);
+  opacity: 0.75;
+}
+.card.bad {
+  box-shadow: 0 0 0 3px var(--red);
+}
+@keyframes pulse-ok {
+  50% {
+    box-shadow: 0 0 2px rgba(60, 207, 122, 0.3);
+  }
+}
+.tag-btn {
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.7em;
+  font-weight: 700;
 }

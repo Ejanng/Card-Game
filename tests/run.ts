@@ -2,7 +2,7 @@
 import { GameError } from "../lib/cards";
 import { blackjack, handValue } from "../lib/games/blackjack";
 import { beats, classify, pusoy } from "../lib/games/pusoy";
-import { hasHiddenMeld, isMeld, tongits, TState } from "../lib/games/tongits";
+import { bestMelds, handPoints, hasHiddenMeld, isMeld, tongits, TState } from "../lib/games/tongits";
 import { Room } from "../lib/games/types";
 
 let failures = 0;
@@ -44,6 +44,31 @@ check(isMeld(["7C", "7D", "7S"]), "set of 7s");
 check(!isMeld(["7C", "7D"]), "pair is not a meld");
 check(!isMeld(["3H", "4H", "5S"]), "mixed suit run");
 check(hasHiddenMeld(["7C", "7D", "7S", "7H", "2C"]), "hidden: four of a kind");
+check(handPoints(["4H", "5H", "6H", "7H", "7C", "7D", "KS"]) === 10, "best arrangement: run 4-6 + set of 7s, K left = 10");
+check(handPoints(["AS", "2S", "3S", "9C"]) === 9, "melded cards don't count");
+check(handPoints(["2C", "5D", "KH"]) === 17, "no melds: all count");
+check(bestMelds(["7C", "7D", "7S", "7H"]).flat().length === 4, "four of a kind fully melded");
+// Take the discard and sapaw it onto a dropped meld
+{
+  const r = makeRoom("tongits", 2);
+  r.state = tongits.newRound(r);
+  const s = r.state as TState;
+  const [a, b] = s.seats;
+  s.firstTurn = false;
+  s.phase = "draw";
+  s.turn = s.seats.indexOf(b);
+  for (const id of s.seats) s.hands[id] = s.hands[id].filter((c) => !["5H", "6H", "7H", "8H"].includes(c));
+  s.stock = s.stock.filter((c) => !["5H", "6H", "7H", "8H"].includes(c));
+  s.melds.push({ id: 50, owner: a, cards: ["5H", "6H", "7H"] });
+  s.discard = ["8H"];
+  tongits.act(r, b, { type: "takeDiscard", meldId: 50 });
+  check(s.melds[0].cards.length === 4 && s.discard.length === 0 && (s.phase as string) === "play", "discard sapaw onto other player's meld");
+  check(s.sapawBlocked[a] === true, "sapaw blocks owner's next fight");
+  // and onto own meld via hand cards
+  s.hands[b].push("4H");
+  tongits.act(r, b, { type: "layoff", meldId: 50, cards: ["4H"] });
+  check(s.melds[0].cards.length === 5, "sapaw from hand");
+}
 check(hasHiddenMeld(["3H", "4H", "5H", "6H", "7H", "KC"]), "hidden: 5-card straight flush");
 check(!hasHiddenMeld(["3H", "4H", "5H", "6H", "KC"]), "4-card run is not hidden meld");
 check(!hasHiddenMeld(["7C", "7D", "7S", "2C"]), "3 of a kind is not hidden meld");

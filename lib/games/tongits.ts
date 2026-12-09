@@ -29,7 +29,8 @@ import { GameDef, Room, addChips, nameOf } from "./types";
    Lowest hand points wins. The caller loses ties.
  - Stock runs out: after the last stock card is drawn and the player discards,
    lowest hand points wins. Players with no exposed meld ("burned") cannot win this way.
- - Card points: A=1, 2–10 face value, J/Q/K=10.
+ - Card points: A=1, 2–10 face value, J/Q/K=10. Cards that form melds in your hand
+   (best arrangement) don't count.
  - Chips: each loser pays the base bet. Tongits doubles it. A burned loser pays
    one extra base. A player who fights a draw and loses pays one extra base.
 */
@@ -75,8 +76,60 @@ export function cardPoints(c: Card): number {
   return n >= 10 ? 10 : n;
 }
 
-export function handPoints(hand: Card[]): number {
+export function rawPoints(hand: Card[]): number {
   return hand.reduce((s, c) => s + cardPoints(c), 0);
+}
+
+/** All melds that can be made from cards in this hand (sets of 3–4, same-suit runs of 3+). */
+export function possibleMelds(hand: Card[]): Card[][] {
+  const out: Card[][] = [];
+  for (const r of "A23456789TJQK") {
+    const same = hand.filter((c) => rankOf(c) === r);
+    if (same.length === 3) out.push(same);
+    if (same.length === 4) {
+      out.push(same);
+      for (let skip = 0; skip < 4; skip++) out.push(same.filter((_, i) => i !== skip));
+    }
+  }
+  for (const suit of "CSHD") {
+    const cards = hand.filter((c) => suitOf(c) === suit).sort((a, b) => rankNum(a) - rankNum(b));
+    for (let i = 0; i < cards.length; i++)
+      for (let j = i + 2; j < cards.length; j++) {
+        const seg = cards.slice(i, j + 1);
+        if (isRun(seg)) out.push(seg);
+        else break;
+      }
+  }
+  return out;
+}
+
+/** The arrangement of melds in a hand that leaves the fewest points unmatched. */
+export function bestMelds(hand: Card[]): Card[][] {
+  const idx = new Map(hand.map((c, i) => [c, i]));
+  const cands = possibleMelds(hand).map((m) => ({ m, mask: m.reduce((x, c) => x | (1 << idx.get(c)!), 0), pts: rawPoints(m) }));
+  const memo = new Map<number, { pts: number; pick: number[] }>();
+  const solve = (free: number): { pts: number; pick: number[] } => {
+    if (free === 0) return { pts: 0, pick: [] };
+    const hit = memo.get(free);
+    if (hit) return hit;
+    const low = free & -free;
+    let best = solve(free & ~low); // lowest card stays unmatched
+    for (let k = 0; k < cands.length; k++) {
+      const c = cands[k];
+      if ((c.mask & low) && (c.mask & free) === c.mask) {
+        const r = solve(free & ~c.mask);
+        if (r.pts + c.pts > best.pts) best = { pts: r.pts + c.pts, pick: [k, ...r.pick] };
+      }
+    }
+    memo.set(free, best);
+    return best;
+  };
+  return solve((1 << hand.length) - 1).pick.map((k) => cands[k].m);
+}
+
+/** Points that count against you: cards not part of any meld in your hand. */
+export function handPoints(hand: Card[]): number {
+  return rawPoints(hand) - rawPoints(bestMelds(hand).flat());
 }
 
 export function isSet(cards: Card[]): boolean {
@@ -274,17 +327,29 @@ export const tongits: GameDef = {
       case "takeDiscard": {
         assert(s.phase === "draw", "You already drew this turn.");
         assert(s.discard.length > 0, "The discard pile is empty.");
+        const top = s.discard[s.discard.length - 1];
+        if (a.meldId != null) {
+          // Take the discard and sapaw it straight onto a dropped meld.
+          const m = s.melds.find((x) => x.id === a.meldId);
+          assert(m, "Pick a meld on the table.");
+          assert(isMeld([...m.cards, top]), "The discard doesn't fit that meld.");
+          s.discard.pop();
+          m.cards = sortMeld([...m.cards, top]);
+          if (m.owner !== pid) s.sapawBlocked[m.owner] = true;
+          s.phase = "play";
+          s.log.push(`${name} took the discard and did sapaw on ${m.owner === pid ? "their own" : nameOf(room, m.owner) + "'s"} meld.`);
+          return;
+        }
         const cards: Card[] = a.cards ?? [];
         assert(cards.length >= 2, "Pick at least 2 cards from your hand to meld with the discard.");
         assert(hasAll(hand, cards), "You don't have those cards.");
-        const top = s.discard[s.discard.length - 1];
         const meld = [...cards, top];
         assert(isMeld(meld), "That's not a valid meld with the discard.");
         s.discard.pop();
         s.hands[pid] = removeCards(hand, cards);
         s.melds.push({ id: s.meldSeq++, owner: pid, cards: sortMeld(meld) });
         s.phase = "play";
-        s.log.push(`${name} took the discard and laid down a meld.`);
+        s.log.push(`${name} took the discard and dropped a meld.`);
         checkTongits(room, s);
         return;
       }

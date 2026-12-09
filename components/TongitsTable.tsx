@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { isMeld, isRun } from "@/lib/games/tongits";
+import { bestMelds, isMeld, isRun, rawPoints } from "@/lib/games/tongits";
 import { Card, CardBacks } from "./Card";
 import { RoomView, useNames } from "./useRoom";
 
@@ -38,29 +38,9 @@ function sortGroup(g: string[]) {
   return g.slice().sort((a, b) => (isRun(g) ? rIdx(a) - rIdx(b) : sIdx(a) - sIdx(b)));
 }
 
-/** Greedy auto-grouping: longest runs first, then sets of the same rank. */
+/** Auto-grouping: the arrangement that leaves the fewest points. */
 function autoGroup(hand: string[]): string[][] {
-  let left = hand.slice();
-  const out: string[][] = [];
-  for (;;) {
-    let best: string[] | null = null;
-    for (const suit of SUITS) {
-      const cards = left.filter((c) => c[1] === suit).sort((a, b) => rIdx(a) - rIdx(b));
-      let run: string[] = [];
-      for (const c of cards) {
-        run = run.length && rIdx(c) === rIdx(run[run.length - 1]) + 1 ? [...run, c] : [c];
-        if (run.length >= 3 && (!best || run.length > best.length)) best = run.slice();
-      }
-    }
-    for (const r of RANKS) {
-      const set = left.filter((c) => c[0] === r);
-      if (set.length >= 3 && (!best || set.length > best.length)) best = set;
-    }
-    if (!best) break;
-    out.push(best);
-    left = left.filter((c) => !best!.includes(c));
-  }
-  return out;
+  return bestMelds(hand).map(sortGroup);
 }
 
 export function TongitsTable({ view, act, busy }: Props) {
@@ -106,13 +86,32 @@ export function TongitsTable({ view, act, busy }: Props) {
   const topDiscard = s.discard[s.discard.length - 1];
   const layoffMode = myTurn && s.phase === "play" && sel.length > 0;
   const selIsMeld = sel.length >= 3 && isMeld(sel);
+  const drawTurn = myTurn && s.phase === "draw";
+  // Points shown = hand minus cards in your valid groups.
+  const myPoints = hand ? rawPoints(hand) - rawPoints(groups.flat()) : 0;
+
+  /** "ok" = a valid place to put cards (green), "bad" = invalid (red), "" = nothing to show. */
+  const meldStatus = (m: any): "ok" | "bad" | "" => {
+    if (layoffMode) return isMeld([...m.cards, ...sel]) ? "ok" : "bad";
+    if (drawTurn && topDiscard && sel.length === 0) return isMeld([...m.cards, topDiscard]) ? "ok" : "";
+    return "";
+  };
+  const discardStatus: "ok" | "bad" | "" = !drawTurn || !topDiscard
+    ? ""
+    : sel.length > 0
+      ? sel.length >= 2 && isMeld([...sel, topDiscard]) ? "ok" : "bad"
+      : "";
+  const discardFitsMeld = drawTurn && topDiscard && s.melds.some((m: any) => isMeld([...m.cards, topDiscard]));
 
   let hint = "";
   if (s.phase === "challenge") hint = `${name(s.challenge.caller)} called a fight! Waiting for answers…`;
   else if (s.phase === "over") hint = "";
   else if (!myTurn) hint = `Waiting for ${name(s.turn)}…`;
-  else if (s.phase === "draw") hint = "Draw from the stock, or select cards that meld with the discard and tap it.";
-  else hint = layoffMode ? "Tap a meld to sapaw, or drop / discard." : "Drop melds (optional), sapaw, then discard 1 card.";
+  else if (s.phase === "draw")
+    hint = discardFitsMeld
+      ? "The discard fits a green meld: tap it to take the discard and sapaw. Or draw from the stock."
+      : "Draw from the stock, or select cards that meld with the discard and tap it.";
+  else hint = layoffMode ? "Green = you can sapaw here. Red = not valid." : "Drop melds (optional), sapaw, then discard 1 card.";
 
   const meldsOf = (id: string) => s.melds.filter((m: any) => m.owner === id);
   const meldRow = (id: string) => {
@@ -120,19 +119,22 @@ export function TongitsTable({ view, act, busy }: Props) {
     if (!ms.length) return <div className="tg-melds empty">No meld dropped</div>;
     return (
       <div className="tg-melds">
-        {ms.map((m: any) => (
-          <button
-            key={m.id}
-            className={`meld ${layoffMode ? "targetable" : ""}`}
-            disabled={!layoffMode || busy}
-            onClick={() => run({ type: "layoff", meldId: m.id, cards: sel })}
-            title="Sapaw selected cards here"
-          >
-            {m.cards.map((c: string) => (
-              <Card key={c} card={c} small />
-            ))}
-          </button>
-        ))}
+        {ms.map((m: any) => {
+          const st = meldStatus(m);
+          const onTap =
+            st !== "ok" || busy
+              ? undefined
+              : layoffMode
+                ? () => run({ type: "layoff", meldId: m.id, cards: sel })
+                : () => run({ type: "takeDiscard", meldId: m.id });
+          return (
+            <button key={m.id} className={`meld ${st}`} disabled={!onTap} onClick={onTap} title={st === "ok" ? "Sapaw here" : st === "bad" ? "Not valid" : ""}>
+              {m.cards.map((c: string) => (
+                <Card key={c} card={c} small />
+              ))}
+            </button>
+          );
+        })}
       </div>
     );
   };
@@ -172,8 +174,9 @@ export function TongitsTable({ view, act, busy }: Props) {
             {topDiscard ? (
               <Card
                 card={topDiscard}
-                highlight={myTurn && s.phase === "draw" && sel.length >= 2}
-                onClick={myTurn && s.phase === "draw" && !busy ? () => run({ type: "takeDiscard", cards: sel }) : undefined}
+                highlight={discardStatus === "ok" || (discardStatus === "" && !!discardFitsMeld)}
+                bad={discardStatus === "bad"}
+                onClick={discardStatus === "ok" && !busy ? () => run({ type: "takeDiscard", cards: sel }) : undefined}
               />
             ) : (
               <div className="card empty" />
@@ -192,7 +195,12 @@ export function TongitsTable({ view, act, busy }: Props) {
           <div className="tg-me-head">
             <strong>You</strong>
             {meSeat?.id === s.dealer && <span title="Dealer">🎴</span>}
-            <span className="tag">{s.handPoints} pts</span>
+            <span className="tag" title="Cards in your valid groups don't count">{myPoints} pts</span>
+            {s.handPoints < myPoints && s.phase !== "over" && (
+              <button className="tag good tag-btn" onClick={() => hand && setGroups(autoGroup(hand))} title="Regroup to get the lowest points">
+                best {s.handPoints}
+              </button>
+            )}
             {s.hiddenMeld && <span className="tag good">hidden meld</span>}
             {meldRow(view.me)}
           </div>
@@ -223,7 +231,7 @@ export function TongitsTable({ view, act, busy }: Props) {
                   <button className="btn primary" disabled={busy} onClick={() => run({ type: "draw" })}>
                     Draw
                   </button>
-                  <button className="btn" disabled={busy || sel.length < 2 || !topDiscard} onClick={() => run({ type: "takeDiscard", cards: sel })}>
+                  <button className="btn" disabled={busy || discardStatus !== "ok"} onClick={() => run({ type: "takeDiscard", cards: sel })}>
                     Take discard
                   </button>
                   {canFight && (
